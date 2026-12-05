@@ -10,12 +10,10 @@ const AP = Animated.createAnimatedComponent(Pressable);
 type Props = PressableProps & {
   style?: ViewStyle | ViewStyle[];
   scaleTo?: number;
-  /** kept for call-site compatibility; haptics were removed (native crash source) */
-  haptic?: boolean;
 };
 
 /** A pressable that dips slightly on touch (no spring, no bounce). */
-export function Press({ style, scaleTo = 0.97, haptic: _haptic, onPressIn, ...rest }: Props) {
+export function Press({ style, scaleTo = 0.97, onPressIn, ...rest }: Props) {
   const s = useSharedValue(1);
   const anim = useAnimatedStyle(() => ({ transform: [{ scale: s.value }] }));
   return (

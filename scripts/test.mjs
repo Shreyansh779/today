@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const OUT = mkdtempSync(join(tmpdir(), 'today-test-'));
-const PURE = ['src/api/text.ts', 'src/api/lmsStructure.ts', 'src/api/attendanceMath.ts'];
+const PURE = ['src/api/text.ts', 'src/api/lmsStructure.ts', 'src/api/attendanceMath.ts', 'src/api/badges.ts'];
 
 // Compile only the pure modules (they import no native code). Call tsc directly
 // through node — no shell, so it works everywhere including CI.
@@ -35,6 +35,7 @@ const ok = (c, m) => (c ? pass++ : (fail++, console.log('FAIL:', m)));
 const { cleanName, htmlToText, firstLink, tokenFileUrl, localFileName } = await load('text.js');
 const { buildFromState, buildSections, allModules, mapModule } = await load('lmsStructure.js');
 const { budget, pct, foldMarks } = await load('attendanceMath.js');
+const { badges } = await load('badges.js');
 
 // --- hand marks folded into attendance ---
 {
@@ -110,6 +111,19 @@ ok(allModules(secs).filter((m) => m.name === 'Lecture-1').length === 1, 'no dupl
 ok(buildFromState({}, contents) === null, 'empty state -> null (fallback)');
 ok(mapModule({ id: 1, modname: 'url', name: 'U', contents: [{ type: 'url', fileurl: 'https://z' }] }).link === 'https://z', 'mapModule url link');
 ok(Array.isArray(buildSections(contents)), 'buildSections fallback returns a list');
+
+// --- sticker-book badges ---
+{
+  const ses = (date, time, present) => ({ date, time, present });
+  const lab = { courseName: 'OS Lab', present: 9, total: 10, sessions: [ses('2026-12-01', '09:00', true), ses('2026-12-02', '11:00', true)] };
+  const th = { courseName: 'Maths', present: 5, total: 5, sessions: ['01', '02', '03', '04', '05'].map((d) => ses(`2026-12-${d}`, '14:00', true)) };
+  const b = Object.fromEntries(badges([lab, th], '2026-12-06').map((x) => [x.id, x.earned]));
+  ok(b.above75 && b.never && b.early && b.lab && b.perfectWeek, 'badges earned from real data');
+  ok(!b.streak, 'streak needs 10 in a row (have 7)');
+  const low = Object.fromEntries(badges([{ ...th, present: 3 }, { ...lab, present: 8 }], '2026-12-06').map((x) => [x.id, x.earned]));
+  ok(!low.above75 && !low.lab && !low.never, 'badges locked when numbers drop');
+  ok(badges([], '2026-12-06').every((x) => !x.earned), 'no data, no badges');
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

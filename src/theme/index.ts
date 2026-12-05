@@ -1,10 +1,12 @@
 import { useColorScheme } from 'react-native';
-import { darkTheme, lightTheme, type AppTheme } from './tokens';
+import { usePrefs } from '../store/prefs';
+import { packs, type AppTheme } from './tokens';
 
 export * from './tokens';
 
-/** Theme follows the OS. Returns the active token set. */
+/** The active sticker pack. "auto" follows the phone: classic by day, neon by night. */
 export function useTheme(): AppTheme {
   const scheme = useColorScheme();
-  return scheme === 'dark' ? darkTheme : lightTheme;
+  const { pack } = usePrefs();
+  return packs[pack === 'auto' ? (scheme === 'dark' ? 'neon' : 'classic') : pack];
 }

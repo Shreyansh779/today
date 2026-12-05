@@ -1,7 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Linking, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, ScrollView, View } from 'react-native';
+import { Back } from '../../components/Back';
+import { Paper } from '../../components/Sticker';
+import { Txt as Text } from '../../components/Txt';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { courseContents, courseGrades, openFile } from '../../api/lms';
@@ -51,15 +54,10 @@ export default function Course() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg, paddingTop: insets.top }}>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: insets.bottom + 40 }}>
-        <Press onPress={() => router.back()} accessibilityLabel="Back to LMS" hitSlop={10} style={{ alignSelf: 'flex-start', paddingVertical: 6 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-            <Ionicons name="chevron-back" size={20} color={t.text} />
-            <Text style={{ color: t.text, fontSize: 16, fontWeight: '700' }}>LMS</Text>
-          </View>
-        </Press>
-        <Text style={{ fontSize: 24, fontWeight: '900', color: t.text, letterSpacing: -0.6, marginTop: 8, marginBottom: 16 }} accessibilityRole="header">
+    <Paper style={{ paddingTop: insets.top }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: insets.bottom + 40 }}>
+        <Back label="Back to LMS" />
+        <Text style={{ fontSize: 34, lineHeight: 36, fontWeight: '800', color: t.text, letterSpacing: -1.5, marginTop: 14, marginBottom: 16 }} accessibilityRole="header">
           {name}
         </Text>
 
@@ -91,7 +89,7 @@ export default function Course() {
           </Tile>
         )}
       </ScrollView>
-    </View>
+    </Paper>
   );
 }
 

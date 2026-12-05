@@ -1,7 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Linking, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, ScrollView, View } from 'react-native';
+import { Back } from '../../components/Back';
+import { Paper } from '../../components/Sticker';
+import { Txt as Text } from '../../components/Txt';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { moduleDetail, openFile } from '../../api/lms';
 import { Press } from '../../components/Press';
@@ -38,17 +41,12 @@ export default function Item() {
   const { data, loading } = useAsync(() => moduleDetail(Number(courseId), Number(cmid)), [cmid]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg, paddingTop: insets.top }}>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: insets.bottom + 40 }}>
-        <Press onPress={() => router.back()} accessibilityLabel="Back" hitSlop={10} style={{ alignSelf: 'flex-start', paddingVertical: 6 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-            <Ionicons name="chevron-back" size={20} color={t.text} />
-            <Text style={{ color: t.text, fontSize: 16, fontWeight: '700' }}>Back</Text>
-          </View>
-        </Press>
+    <Paper style={{ paddingTop: insets.top }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: insets.bottom + 40 }}>
+        <Back label="Back" />
 
         {data && <Text style={{ fontSize: 12, fontWeight: '800', color: t.textMuted, marginTop: 8 }}>{(KIND_LABEL[data.kind] ?? data.kind).toUpperCase()}</Text>}
-        <Text style={{ fontSize: 24, fontWeight: '900', color: t.text, letterSpacing: -0.5, marginTop: 2, marginBottom: 16 }} accessibilityRole="header">
+        <Text style={{ fontSize: 34, lineHeight: 36, fontWeight: '800', color: t.text, letterSpacing: -1.5, marginTop: 2, marginBottom: 16 }} accessibilityRole="header">
           {data?.name ?? title ?? 'Activity'}
         </Text>
 
@@ -102,7 +100,7 @@ export default function Item() {
           </View>
         )}
       </ScrollView>
-    </View>
+    </Paper>
   );
 }
 
