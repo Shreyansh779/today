@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Linking, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { peek } from '../../api/cache';
+import { freeDay } from '../../api/quips';
 import { isoDate, monday, svc, ttKey } from '../../api/services';
 import type { AttendanceSummary, ClassSlot } from '../../api/types';
 import { Page } from '../../components/Page';
@@ -120,7 +121,7 @@ export default function Timetable() {
           </Line>
         ) : slots.length === 0 ? (
           <Line>
-            <Hand size={26}>no classes. free day :)</Hand>
+            <Hand size={26}>{freeDay(sel)}</Hand>
           </Line>
         ) : (
           slots.map((c, i) => {

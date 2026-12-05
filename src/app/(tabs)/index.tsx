@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Linking, View } from 'react-native';
 import { peek } from '../../api/cache';
 import { isoDate, svc, ttKey } from '../../api/services';
@@ -16,6 +16,9 @@ import { useAsync } from '../../hooks/useAsync';
 import { useForeground } from '../../hooks/useForeground';
 import { useSubjectColor } from '../../hooks/useSubjectColor';
 import { useHiddenDeadlines } from '../../store/hiddenDeadlines';
+import { syncReminders } from '../../store/reminders';
+import { reminders } from '../../api/plan';
+import { dayDone, dayOff } from '../../api/quips';
 import { markKey, matchCourse, useMarks, withMarks } from '../../store/marks';
 import { tileInk, useTheme } from '../../theme';
 import { haptic } from '../../theme/haptics';
@@ -74,10 +77,20 @@ export default function Today() {
   // Margin scribbles: the tightest subject still to come, and the next long gap.
   const risky = [featured, ...later].find((c) => c && cls(c).status !== 'ok');
   const last = todays[todays.length - 1];
-  const allDone = !!last && nowHM >= last.end ? 'all clear! go outside :)' : null;
+  const ahead = [...(tt.data ?? []), ...(peek<ClassSlot[]>(ttKey(1))?.data ?? [])].filter((c) => c.date > today).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))[0];
+  const next = ahead ? { date: ahead.date, name: shortName(ahead.courseName), time: clock(ahead.start) } : null;
+  const off = dayOff(today, next);
+  const allDone = !!last && nowHM >= last.end ? dayDone(today, next) : null;
   const freeTill = featured && featured.start > nowHM && toMin(featured.start) - toMin(nowHM) >= 60 ? `free till ${clock(featured.start)} :)` : null;
 
   const deadlines = (dl.data ?? []).filter((d) => !hidden.has(d.id)).slice(0, 3);
+
+  // Reschedule reminders whenever the week or deadlines change (next week too, if cached). Peeled notes stay quiet.
+  useEffect(() => {
+    if (!tt.data && !dl.data) return;
+    const slots = [...(tt.data ?? []), ...(peek<ClassSlot[]>(ttKey(1))?.data ?? [])];
+    syncReminders(reminders(slots, (dl.data ?? []).filter((d) => !hidden.has(d.id)), Date.now(), shortName));
+  }, [tt.data, dl.data, hidden]);
 
   return (
     <View style={{ flex: 1 }}>
@@ -107,8 +120,8 @@ export default function Today() {
           <Hand size={28}>loading your day…</Hand>
         ) : todays.length === 0 ? (
           <Sticker id="none" color="sage" tilt={-3}>
-            <Txt style={{ fontSize: 34, lineHeight: 36, fontWeight: '800', letterSpacing: -1.2, color: t.on.sage }}>no classes today</Txt>
-            <Txt hand style={{ fontSize: 24, color: t.on.sage, marginTop: 4 }}>sleep in :)</Txt>
+            <Txt style={{ fontSize: 34, lineHeight: 36, fontWeight: '800', letterSpacing: -1.2, color: t.on.sage }}>{off.head}</Txt>
+            <Txt hand style={{ fontSize: 24, color: t.on.sage, marginTop: 4 }}>{off.line}</Txt>
           </Sticker>
         ) : (
           <View style={{ gap: 14 }}>

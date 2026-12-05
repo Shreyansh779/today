@@ -1,22 +1,20 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Alert, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { badges, type Badge } from '../api/badges';
 import { peek } from '../api/cache';
 import { beQuiet } from '../api/diag';
-import { clearCache, isoDate, svc } from '../api/services';
+import { clearCache, svc } from '../api/services';
 import type { AttendanceSummary, StudentInfo } from '../api/types';
 import { Back } from '../components/Back';
-import { Hand, Paper, Sticker } from '../components/Sticker';
+import { Paper, Sticker } from '../components/Sticker';
 import { PillButton, statusOf } from '../components/Tile';
 import { Txt } from '../components/Txt';
 import { useAsync } from '../hooks/useAsync';
 import { useAuth } from '../store/auth';
 import { useMarks, withMarks } from '../store/marks';
 import { setPrefs, usePrefs } from '../store/prefs';
-import { packs, tileInk, useTheme, type PackPref } from '../theme';
-import { haptic } from '../theme/haptics';
+import { tileInk, useTheme } from '../theme';
 
 const ago = (at?: number) => {
   if (!at) return 'never';
@@ -24,14 +22,7 @@ const ago = (at?: number) => {
   return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : new Date(at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 };
 
-const PACKS: { id: PackPref; name: string }[] = [
-  { id: 'auto', name: 'auto' },
-  { id: 'classic', name: 'classic' },
-  { id: 'pastel', name: 'pastel' },
-  { id: 'neon', name: 'neon' },
-];
-
-/** "me": who you are, sticker packs, your sticker book, data and sign out. */
+/** "me": who you are, data and sign out. */
 export default function Settings() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
@@ -42,20 +33,11 @@ export default function Settings() {
   const att = peek<AttendanceSummary>('attendance');
   const [, bump] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [hint, setHint] = useState<string | null>(null);
 
   const courses = (att?.data.courses ?? []).map((c) => withMarks(c, marks));
   const below = courses.filter((c) => statusOf(c.present, c.total) === 'below').length;
   const edge = courses.filter((c) => statusOf(c.present, c.total) === 'edge').length;
   const initials = (s?.name ?? '').split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
-  const book = badges(courses, isoDate(new Date()));
-  const fresh = book.filter((b) => b.earned && !prefs.seenBadges.includes(b.id)).map((b) => b.id);
-
-  // Seen once you've opened the book; the "new!" tag stays for this visit.
-  const [shownNew] = useState(fresh);
-  useEffect(() => {
-    if (fresh.length) setPrefs((p) => ({ seenBadges: [...p.seenBadges, ...fresh] }));
-  }, [fresh.join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const refreshNow = async () => {
     setBusy(true);
@@ -110,61 +92,6 @@ export default function Settings() {
           <Stat id="st-b" n={below} label="below 75%" color="rose" tilt={-1} />
         </View>
 
-        {/* sticker packs */}
-        <View>
-          <Txt style={{ fontSize: 26, fontWeight: '800', letterSpacing: -1, color: t.text }}>sticker pack</Txt>
-          <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }} accessibilityRole="radiogroup">
-            {PACKS.map((p) => {
-              const on = prefs.pack === p.id;
-              const sample = p.id === 'auto' ? null : packs[p.id];
-              return (
-                <Pressable
-                  key={p.id}
-                  onPress={() => {
-                    haptic.select();
-                    setPrefs({ pack: p.id });
-                  }}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: on }}
-                  accessibilityLabel={`${p.name} sticker pack`}
-                  style={{
-                    flex: 1,
-                    alignItems: 'center',
-                    paddingVertical: 10,
-                    borderRadius: 18,
-                    borderWidth: 3,
-                    borderColor: on ? t.text : t.edge,
-                    backgroundColor: sample?.bg ?? t.paper,
-                    transform: [{ rotate: on ? '-3deg' : '0deg' }, { scale: on ? 1.05 : 1 }],
-                    boxShadow: `0px 6px 12px -6px ${t.shadow}`,
-                  }}>
-                  <View style={{ flexDirection: 'row', gap: 2 }}>
-                    {(sample ? [sample.colors.sage, sample.colors.rose, sample.colors.sky] : [packs.classic.colors.sage, packs.neon.bg, packs.neon.colors.sage]).map((c, i) => (
-                      <View key={i} style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: c, borderWidth: 1.5, borderColor: '#FFFFFF' }} />
-                    ))}
-                  </View>
-                  <Txt style={{ fontSize: 13, fontWeight: '800', marginTop: 6, color: sample ? sample.text : t.text }}>{p.name}</Txt>
-                </Pressable>
-              );
-            })}
-          </View>
-          {prefs.pack === 'auto' ? <Hand size={20} style={{ marginTop: 6 }}>classic by day, neon by night</Hand> : null}
-        </View>
-
-        {/* sticker book */}
-        <View>
-          <Txt style={{ fontSize: 26, fontWeight: '800', letterSpacing: -1, color: t.text }}>sticker book</Txt>
-          <Txt style={{ fontSize: 13, fontWeight: '600', color: t.textMuted }}>
-            {book.filter((b) => b.earned).length} of {book.length} earned, from your real attendance
-          </Txt>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14, marginTop: 12 }}>
-            {book.map((b, i) => (
-              <BadgeSticker key={b.id} b={b} i={i} isNew={shownNew.includes(b.id)} onPress={() => (haptic.tap(), setHint(b.earned ? `${b.name}: ${b.hint}` : `locked: ${b.hint}`))} />
-            ))}
-          </View>
-          {hint ? <Hand size={22} style={{ marginTop: 10 }}>{hint}</Hand> : null}
-        </View>
-
         {/* data */}
         <Sticker id="me-data" color="paper" tilt={1}>
           <Txt style={{ fontSize: 12, fontWeight: '700', color: t.textMuted }}>data</Txt>
@@ -211,35 +138,3 @@ function Stat({ id, n, label, color, tilt }: { id: string; n: number; label: str
   );
 }
 
-/** A round badge sticker; locked ones are a dashed "???" outline. */
-function BadgeSticker({ b, i, isNew, onPress }: { b: Badge; i: number; isNew: boolean; onPress: () => void }) {
-  const t = useTheme();
-  const fills = [t.colors.sage, t.colors.rose, t.colors.butter, t.colors.lilac, t.colors.peach, t.colors.mint];
-  const fill = fills[i % fills.length];
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={b.earned ? `${b.name} badge, earned` : `Locked badge. ${b.hint}`} style={{ width: '31%', alignItems: 'center' }}>
-      <View
-        style={{
-          width: 92,
-          height: 92,
-          borderRadius: 46,
-          alignItems: 'center',
-          justifyContent: 'center',
-          transform: [{ rotate: `${(i % 2 ? 6 : -6) + i}deg` }],
-          ...(b.earned
-            ? { backgroundColor: fill, borderWidth: 5, borderColor: t.edge, boxShadow: `0px 8px 16px -6px ${t.shadow}` }
-            : { borderWidth: 3, borderStyle: 'dashed', borderColor: t.textFaint }),
-        }}>
-        <Txt style={{ fontSize: 30, fontWeight: '800', color: b.earned ? tileInk : t.textFaint }}>{b.earned ? b.icon : '???'}</Txt>
-        {isNew && (
-          <View style={{ position: 'absolute', top: -6, right: -10, backgroundColor: t.danger, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2, borderWidth: 2, borderColor: '#FFFFFF', transform: [{ rotate: '12deg' }] }}>
-            <Txt style={{ fontSize: 11, fontWeight: '800', color: '#FFFFFF' }}>new!</Txt>
-          </View>
-        )}
-      </View>
-      <Txt style={{ fontSize: 12, fontWeight: '700', color: b.earned ? t.text : t.textFaint, marginTop: 6, textAlign: 'center' }} numberOfLines={2}>
-        {b.earned ? b.name : '???'}
-      </Txt>
-    </Pressable>
-  );
-}

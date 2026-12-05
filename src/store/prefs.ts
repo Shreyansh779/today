@@ -1,21 +1,18 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
-import type { PackPref } from '../theme/tokens';
 
 /**
- * Small UI preferences kept on the phone: sticker pack, where you dragged
- * stickers, your note per subject, and which badges you've already seen.
+ * Small UI preferences kept on the phone: where you dragged stickers and
+ * your note per subject.
  * Same store shape as marks.ts.
  */
 export type Prefs = {
-  pack: PackPref;
   pos: Record<string, { x: number; y: number }>;
   notes: Record<string, string>;
-  seenBadges: string[];
 };
 const K = 'myupesx.prefs';
 
-let prefs: Prefs = { pack: 'auto', pos: {}, notes: {}, seenBadges: [] };
+let prefs: Prefs = { pos: {}, notes: {} };
 let loaded = false;
 let ready = false;
 let early: Partial<Prefs> = {}; // changes made before storage was read; they win over what's stored
@@ -52,6 +49,8 @@ export function setPrefs(patch: Partial<Prefs> | ((p: Prefs) => Partial<Prefs>))
   else AsyncStorage.setItem(K, JSON.stringify(prefs)).catch(() => {});
   emit();
 }
+
+export const getPrefs = () => prefs;
 
 export function usePrefs(): Prefs {
   const get = () => prefs;

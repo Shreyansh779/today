@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "myupesx",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
@@ -31,15 +31,13 @@
     },
     "plugins": [
       "expo-router",
+      ["expo-notifications", { "enableRemoteNotifications": false }],
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#FFF6E3",
+          "backgroundColor": "#F3F2EC",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 160,
-          "dark": {
-            "backgroundColor": "#121212"
-          }
+          "imageWidth": 200
         }
       ]
     ],

@@ -289,17 +289,3 @@ export function Tape({ children, color, active, rotate = -2, style }: { children
   );
 }
 
-/** Striped tape progress bar. */
-export function TapeBar({ value, color }: { value: number; color: string }) {
-  const t = useTheme();
-  const pct = Math.max(0, Math.min(100, value));
-  return (
-    <View style={{ height: 16, borderRadius: 3, overflow: 'hidden', backgroundColor: t.mode === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(17,17,17,0.08)', transform: [{ rotate: '-0.6deg' }] }}>
-      <View style={{ width: `${pct}%`, height: '100%', backgroundColor: color, overflow: 'hidden', flexDirection: 'row' }}>
-        {Array.from({ length: 40 }, (_, i) => (
-          <View key={i} style={{ width: 5, height: 30, marginLeft: 7, marginTop: -6, backgroundColor: 'rgba(255,255,255,0.35)', transform: [{ rotate: '30deg' }] }} />
-        ))}
-      </View>
-    </View>
-  );
-}

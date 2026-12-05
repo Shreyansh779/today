@@ -2,12 +2,13 @@ import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { peek } from '../../api/cache';
-import { svc } from '../../api/services';
+import { nothingDue } from '../../api/quips';
+import { isoDate, svc } from '../../api/services';
 import type { LmsCourse, LmsDeadline } from '../../api/types';
 import { Deadline } from '../../components/Deadline';
 import { Page } from '../../components/Page';
 import { UndoToast } from '../../components/Peel';
-import { Hand, inkOf, Sticker, TapeBar } from '../../components/Sticker';
+import { Hand, inkOf, Sticker } from '../../components/Sticker';
 import { Txt } from '../../components/Txt';
 import { useAsync } from '../../hooks/useAsync';
 import { useForeground } from '../../hooks/useForeground';
@@ -30,7 +31,6 @@ export default function Lms() {
   return (
     <View style={{ flex: 1 }}>
       <Page
-        eyebrow="moodle coursework"
         title="lms"
         refreshing={dl.refreshing || co.refreshing}
         onRefresh={() => {
@@ -58,7 +58,7 @@ export default function Lms() {
         ) : (
           <Sticker id="lms-none" color="mint" tilt={-2}>
             <Txt style={{ fontSize: 28, fontWeight: '800', letterSpacing: -1, color: t.on.mint }}>nothing due</Txt>
-            <Txt hand style={{ fontSize: 24, color: t.on.mint }}>all clear! go outside :)</Txt>
+            <Txt hand style={{ fontSize: 24, color: t.on.mint }}>{nothingDue(isoDate(new Date()))}</Txt>
           </Sticker>
         )}
 
@@ -81,12 +81,6 @@ export default function Lms() {
                   label={c.name}
                   onPress={() => router.push({ pathname: '/course/[id]', params: { id: String(c.id), name: c.name } })}>
                   <Txt style={{ fontSize: 17, lineHeight: 20, fontWeight: '800', color: ink }}>{c.name}</Txt>
-                  {c.progress !== null ? (
-                    <View style={{ marginTop: 10, gap: 4 }}>
-                      <TapeBar value={c.progress} color={t.edge} />
-                      <Txt style={{ fontSize: 12, fontWeight: '700', color: ink, opacity: 0.8 }}>{Math.round(c.progress)}% done</Txt>
-                    </View>
-                  ) : null}
                 </Sticker>
               );
             })}

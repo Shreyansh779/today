@@ -6,6 +6,7 @@ import { budget, svc } from '../../api/services';
 import type { AttendanceCourse, AttendanceSummary } from '../../api/types';
 import { Page } from '../../components/Page';
 import { Burst, Hand, inkOf, stickIn, Sticker, type Fill } from '../../components/Sticker';
+import { PillButton } from '../../components/Tile';
 import { Txt } from '../../components/Txt';
 import { shortName, WhatIf } from '../../components/WhatIf';
 import { useAsync } from '../../hooks/useAsync';
@@ -36,12 +37,17 @@ export default function Attendance() {
       {loading || !data ? (
         <Hand size={28}>counting your classes…</Hand>
       ) : courses.length ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 18 }}>
-          {courses.map((c, i) => {
-            const b = budget(c.present, c.total);
-            return b.safe ? <Safe key={c.courseCode} c={c} n={b.n} color={subjectColor(c.courseName)} index={i} /> : <Trouble key={c.courseCode} c={c} n={b.n} index={i} />;
-          })}
-        </View>
+        <>
+          <View style={{ alignSelf: 'flex-end', marginTop: -52, marginBottom: 16 }}>
+            <PillButton small label="plan a bunk" a11y="Open the bunk planner" onPress={() => router.push('/plan')} />
+          </View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 18 }}>
+            {courses.map((c, i) => {
+              const b = budget(c.present, c.total);
+              return b.safe ? <Safe key={c.courseCode} c={c} n={b.n} color={subjectColor(c.courseName)} index={i} /> : <Trouble key={c.courseCode} c={c} n={b.n} index={i} />;
+            })}
+          </View>
+        </>
       ) : (
         <Sticker id="att-none" color="paper">
           <Txt style={{ fontSize: 18, fontWeight: '700', color: t.text }}>No subject-wise data yet. Overall: {data.overallPercent}%</Txt>

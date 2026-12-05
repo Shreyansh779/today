@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const OUT = mkdtempSync(join(tmpdir(), 'today-test-'));
-const PURE = ['src/api/text.ts', 'src/api/lmsStructure.ts', 'src/api/attendanceMath.ts', 'src/api/badges.ts'];
+const PURE = ['src/api/text.ts', 'src/api/lmsStructure.ts', 'src/api/attendanceMath.ts', 'src/api/plan.ts', 'src/api/quips.ts'];
 
 // Compile only the pure modules (they import no native code). Call tsc directly
 // through node — no shell, so it works everywhere including CI.
@@ -22,7 +22,7 @@ execFileSync(
 import { existsSync } from 'node:fs';
 const base = existsSync(join(OUT, 'text.js')) ? OUT : join(OUT, 'api');
 // tsc writes extensionless imports; Node ESM needs the .js suffix.
-for (const f of ['lmsStructure.js']) {
+for (const f of ['lmsStructure.js', 'plan.js']) {
   const p = join(base, f);
   writeFileSync(p, readFileSync(p, 'utf8').replace(/from '(\.\/[^']+)'/g, "from '$1.js'"));
 }
@@ -35,7 +35,8 @@ const ok = (c, m) => (c ? pass++ : (fail++, console.log('FAIL:', m)));
 const { cleanName, htmlToText, firstLink, tokenFileUrl, localFileName } = await load('text.js');
 const { buildFromState, buildSections, allModules, mapModule } = await load('lmsStructure.js');
 const { budget, pct, foldMarks } = await load('attendanceMath.js');
-const { badges } = await load('badges.js');
+const { reminders, bunk } = await load('plan.js');
+const { pick, daysBetween, dayOff, dayDone, nothingDue, freeDay } = await load('quips.js');
 
 // --- hand marks folded into attendance ---
 {
@@ -112,17 +113,46 @@ ok(buildFromState({}, contents) === null, 'empty state -> null (fallback)');
 ok(mapModule({ id: 1, modname: 'url', name: 'U', contents: [{ type: 'url', fileurl: 'https://z' }] }).link === 'https://z', 'mapModule url link');
 ok(Array.isArray(buildSections(contents)), 'buildSections fallback returns a list');
 
-// --- sticker-book badges ---
+
+// --- reminders ---
 {
-  const ses = (date, time, present) => ({ date, time, present });
-  const lab = { courseName: 'OS Lab', present: 9, total: 10, sessions: [ses('2026-12-01', '09:00', true), ses('2026-12-02', '11:00', true)] };
-  const th = { courseName: 'Maths', present: 5, total: 5, sessions: ['01', '02', '03', '04', '05'].map((d) => ses(`2026-12-${d}`, '14:00', true)) };
-  const b = Object.fromEntries(badges([lab, th], '2026-12-06').map((x) => [x.id, x.earned]));
-  ok(b.above75 && b.never && b.early && b.lab && b.perfectWeek, 'badges earned from real data');
-  ok(!b.streak, 'streak needs 10 in a row (have 7)');
-  const low = Object.fromEntries(badges([{ ...th, present: 3 }, { ...lab, present: 8 }], '2026-12-06').map((x) => [x.id, x.earned]));
-  ok(!low.above75 && !low.lab && !low.never, 'badges locked when numbers drop');
-  ok(badges([], '2026-12-06').every((x) => !x.earned), 'no data, no badges');
+  const now = new Date('2026-12-07T09:00:00').getTime();
+  const slots = [
+    { date: '2026-12-07', start: '08:00', courseName: 'Old' },
+    { date: '2026-12-07', start: '11:00', courseName: 'Operating Systems', room: '11-204', faculty: 'Dr. Mehta' },
+    { date: '2026-12-07', start: '14:00', courseName: 'Design Thinking', link: 'https://x' },
+  ];
+  const r = reminders(slots, [{ id: 7, title: 'Quiz 2', due: new Date('2026-12-08T23:59:00').getTime() }], now);
+  ok(r.length === 4, 'past class skipped, 2 classes + 2 deadline reminders');
+  ok(r[0].title === 'Operating Systems in 10 min' && r[0].body === 'room 11-204 · Dr. Mehta' && r[0].at === new Date('2026-12-07T10:50:00').getTime(), 'class reminder 10 min early');
+  ok(r[1].body === 'online class', 'online class body');
+  ok(r[2].title === 'Quiz 2 is due tomorrow' && r[3].title === 'Quiz 2 is due in 2 hours', 'deadline reminders in order');
+  const many = Array.from({ length: 80 }, (_, i) => ({ date: '2026-12-09', start: `${String(8 + (i % 10)).padStart(2, '0')}:0${i % 6}`, courseName: 'X' + i }));
+  ok(reminders(many, [], now).length === 60, 'capped at 60');
+}
+
+// --- bunk planner ---
+{
+  const courses = [{ courseName: 'OS', present: 30, total: 40 }, { courseName: 'Maths', present: 18, total: 20 }];
+  const up = [
+    { date: '2026-12-08', courseName: 'OS' }, { date: '2026-12-08', courseName: 'Maths' },
+    { date: '2026-12-09', courseName: 'OS' }, { date: '2026-12-10', courseName: 'os' },
+  ];
+  const [os, m] = bunk(courses, up, ['2026-12-09']);
+  ok(os.missed === 1 && os.after === pct(31, 42) && !os.ok, 'OS: skip 1, attend 1, drops below 75');
+  ok(m.missed === 0 && m.after === pct(19, 21) && m.ok, 'Maths: attended class before the skip day');
+  ok(bunk(courses, up, []).every((b) => b.after === b.now && b.missed === 0), 'no skip days, no change');
+}
+
+// --- empty-state lines ---
+{
+  ok(pick(['a', 'b', 'c'], '2026-12-07') === pick(['a', 'b', 'c'], '2026-12-07'), 'same day, same line');
+  ok(new Set(['01', '02', '03', '04', '05', '06', '07', '08'].map((d) => freeDay(`2026-12-${d}`))).size > 1, 'lines rotate across days');
+  ok(daysBetween('2026-12-06', '2026-12-09') === 3, 'days between');
+  ok(dayOff('2026-12-06', { date: '2026-12-07', name: 'OS', time: '9' }).line.includes('OS at 9'), 'knows classes are back tomorrow');
+  ok(/3 days|in 3 days|3 whole/.test(dayOff('2026-12-06', { date: '2026-12-09', name: 'OS', time: '9' }).line), 'counts days till classes');
+  ok(typeof dayOff('2026-12-08', null).line === 'string' && typeof nothingDue('2026-12-08') === 'string', 'fallback lines');
+  ok(typeof dayDone('2026-12-08', null) === 'string', 'day done line');
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

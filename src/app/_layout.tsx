@@ -10,8 +10,6 @@ import { StaleToast } from '../components/Toast';
 import { AuthProvider } from '../store/auth';
 import { useTheme } from '../theme';
 
-export const unstable_settings = { anchor: '(tabs)' };
-
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
