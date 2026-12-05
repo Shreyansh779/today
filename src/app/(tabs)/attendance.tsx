@@ -38,7 +38,7 @@ export default function Attendance() {
         <Hand size={28}>counting your classes…</Hand>
       ) : courses.length ? (
         <>
-          <View style={{ alignSelf: 'flex-end', marginTop: -52, marginBottom: 16 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'flex-start', marginTop: -52, marginBottom: 16 }}>
             <PillButton small label="plan a bunk" a11y="Open the bunk planner" onPress={() => router.push('/plan')} />
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 18 }}>

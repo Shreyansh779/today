@@ -74,7 +74,7 @@ export function PillButton({ label, onPress, filled, a11y, small }: { label: str
       offset={shadowOffset.control}
       radius={radius.pill}
       borderColor="#FFFFFF"
-      face={{ paddingHorizontal: small ? 12 : 15, paddingVertical: small ? 5 : 8, backgroundColor: filled ? tileInk : '#FFFFFF' }}>
+      face={{ flexGrow: 0, paddingHorizontal: small ? 12 : 15, paddingVertical: small ? 5 : 8, backgroundColor: filled ? tileInk : '#FFFFFF' }}>
       <Text style={{ fontSize: small ? 13 : 14, fontWeight: '800', color: filled ? '#FFFFFF' : tileInk }}>{label}</Text>
     </Slab>
   );
