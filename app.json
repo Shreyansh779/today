@@ -19,7 +19,7 @@
     "android": {
       "package": "com.myupesx.app",
       "adaptiveIcon": {
-        "backgroundColor": "#FFE68F",
+        "backgroundColor": "#F3F2EC",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
