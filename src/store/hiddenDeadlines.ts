@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
 
-/** Deadlines the student chose to hide (long-press → Hide). Persisted by event id. */
+/** Deadlines the student peeled off. Persisted by event id. */
 const K = 'myupesx.hiddenDeadlines';
 const subs = new Set<(s: Set<number>) => void>();
 let ids = new Set<number>();
@@ -43,5 +43,9 @@ export function useHiddenDeadlines() {
     ids = n;
     save();
   }, []);
-  return { hidden: set, hide, unhide };
+  const unhideAll = useCallback(() => {
+    ids = new Set();
+    save();
+  }, []);
+  return { hidden: set, hide, unhide, unhideAll };
 }
