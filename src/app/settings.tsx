@@ -12,6 +12,7 @@ import { PillButton, statusOf } from '../components/Tile';
 import { Txt } from '../components/Txt';
 import { useAsync } from '../hooks/useAsync';
 import { useAuth } from '../store/auth';
+import { useHiddenDeadlines } from '../store/hiddenDeadlines';
 import { useMarks, withMarks } from '../store/marks';
 import { setPrefs, usePrefs } from '../store/prefs';
 import { tileInk, useTheme } from '../theme';
@@ -27,6 +28,7 @@ export default function Settings() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const { signOut } = useAuth();
+  const { hidden, unhideAll } = useHiddenDeadlines();
   const prefs = usePrefs();
   const { marks } = useMarks();
   const { data: s } = useAsync(() => svc.profile(), [], peek<StudentInfo>('profile')?.data ?? null);
@@ -102,6 +104,7 @@ export default function Settings() {
           <View style={{ flexDirection: 'row', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
             <PillButton filled label={busy ? 'refreshing…' : 'refresh now'} onPress={refreshNow} />
             {Object.keys(prefs.pos).length > 0 && <PillButton label="tidy up stickers" a11y="Put every moved sticker back" onPress={() => setPrefs({ pos: {} })} />}
+            {hidden.size > 0 && <PillButton label={`bring back ${hidden.size} peeled note${hidden.size === 1 ? '' : 's'}`} a11y="Put every peeled deadline note back" onPress={unhideAll} />}
           </View>
         </Sticker>
 
