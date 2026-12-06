@@ -41,7 +41,8 @@ export default function Attendance() {
           <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'flex-start', marginTop: -52, marginBottom: 16 }}>
             <PillButton small label="plan a bunk" a11y="Open the bunk planner" onPress={() => router.push('/plan')} />
           </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 18 }}>
+          {/* fills the screen so a sticker dragged below the last row can still be grabbed (iOS only touches inside the parent) */}
+          <View style={{ flexGrow: 1, flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start', justifyContent: 'space-between', rowGap: 18 }}>
             {courses.map((c, i) => {
               const b = budget(c.present, c.total);
               return b.safe ? <Safe key={c.courseCode} c={c} n={b.n} color={subjectColor(c.courseName)} index={i} /> : <Trouble key={c.courseCode} c={c} n={b.n} index={i} />;

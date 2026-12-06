@@ -122,8 +122,8 @@ export function Sticker({
       runOnJS(liftBuzz)();
     })
     .onUpdate((e) => {
-      x.value = Math.max(-140, Math.min(140, sx.value + e.translationX));
-      y.value = Math.max(-240, Math.min(240, sy.value + e.translationY));
+      x.value = sx.value + e.translationX;
+      y.value = sy.value + e.translationY;
     })
     .onEnd((e) => {
       lift.value = withSpring(0, { damping: 9, stiffness: 260 });

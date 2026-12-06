@@ -35,7 +35,7 @@ export function Page({
   return (
     <Paper style={{ paddingTop: insets.top }}>
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 120 }}
+        contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 120 }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           onRefresh ? (
