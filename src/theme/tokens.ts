@@ -1,82 +1,91 @@
+import type { ImageSourcePropType } from 'react-native';
+
 /**
- * MyUPES-X tokens — neo-brutalism: loud flat colour blocks, thick ink outlines,
- * hard offset shadows (no blur) in both modes, near-square corners, heavy type.
- * No gradients. Follows the phone's light/dark setting.
+ * Today tokens: stickers on dotted paper. Every card is a die-cut sticker
+ * (thick light edge, big radius, soft drop shadow, a small tilt).
  */
 
 /**
- * Subject colours: each subject keeps one of these on every screen. Saturated,
- * but all light enough that `tileInk` on them stays above 7:1 contrast.
+ * Subject colour keys, classic values. Order matters: subjects take them
+ * in this order (useSubjectColor), so the loudest colours come first.
  */
 export const pastel = {
-  peach: '#FF9F5A',
-  sky: '#5CB8FF',
-  mint: '#4BE08A',
-  butter: '#FFDE3B',
-  rose: '#FF7A9A',
+  sage: '#D7FF3A', // lime
+  rose: '#FF4FA3', // pink
+  sky: '#3D5BFF', // blue
+  peach: '#FF7A1A', // orange
   lilac: '#B79CFF',
-  sage: '#B8E34F',
+  mint: '#4FE3A0',
+  butter: '#FFE14D',
   aqua: '#3DDCD6',
   sand: '#F2C98A',
   powder: '#A9B8FF',
 } as const;
-export const tileInk = '#000000';
+export type ColorKey = keyof typeof pastel;
+/** Ink on coloured stickers. */
+export const tileInk = '#111111';
 
 export interface AppTheme {
   mode: 'light' | 'dark';
-  bg: string;
-  paper: string; // neutral tile fill
-  edge: string; // tile outline
-  shadow: string; // hard offset shadow block
+  bg: string; // the dotted page
+  dots: ImageSourcePropType; // repeating dot tile for the page
+  paper: string; // neutral sticker fill
+  edge: string; // die-cut sticker edge
+  shadow: string; // drop shadow colour
   text: string;
   textMuted: string;
   textFaint: string;
   tint: string; // primary action fill
   tintOn: string; // text on tint
   outline: string; // hairlines, inputs
-  danger: string;
+  danger: string; // stamps, "below the line"
+  grey: string; // past / done stickers
+  colors: Record<ColorKey, string>;
+  /** Text colour on each coloured sticker. */
+  on: Record<ColorKey, string>;
   // legacy names still read by login/common components
   bgElevated: string;
   cardSolid: string;
 }
 
-export const lightTheme: AppTheme = {
+const inkOn = (white: ColorKey[]) =>
+  Object.fromEntries((Object.keys(pastel) as ColorKey[]).map((k) => [k, white.includes(k) ? '#FFFFFF' : tileInk])) as Record<ColorKey, string>;
+
+export const classic: AppTheme = {
   mode: 'light',
-  bg: '#FFF6E3',
+  bg: '#F3F2EC',
+  dots: require('../../assets/images/dots-classic.png'),
   paper: '#FFFFFF',
-  edge: '#000000',
-  shadow: '#000000',
-  text: '#000000',
-  textMuted: 'rgba(0,0,0,0.68)',
-  textFaint: 'rgba(0,0,0,0.5)',
-  tint: '#000000',
+  edge: '#FFFFFF',
+  shadow: 'rgba(0,0,0,0.35)',
+  text: '#111111',
+  textMuted: 'rgba(17,17,17,0.68)',
+  textFaint: 'rgba(17,17,17,0.5)',
+  tint: '#111111',
   tintOn: '#FFFFFF',
-  outline: '#000000',
-  danger: '#D1123F',
+  outline: '#111111',
+  danger: '#E3170A',
+  grey: '#E4E1D6',
+  colors: { ...pastel },
+  on: inkOn(['rose', 'sky']),
   bgElevated: '#FFFFFF',
   cardSolid: '#FFFFFF',
 };
 
-/** Dark: same blocks on a near-black ground; outlines and shadows flip to cream so they still read. */
-export const darkTheme: AppTheme = {
-  mode: 'dark',
-  bg: '#121212',
-  paper: '#1F1F1F',
-  edge: '#FFF6E3',
-  shadow: '#FFF6E3',
-  text: '#FFF6E3',
-  textMuted: 'rgba(255,246,227,0.7)',
-  textFaint: 'rgba(255,246,227,0.5)',
-  tint: '#FFDE3B',
-  tintOn: '#000000',
-  outline: '#FFF6E3',
-  danger: '#FF7A9A',
-  bgElevated: '#1F1F1F',
-  cardSolid: '#1F1F1F',
-};
+export const radius = { sm: 10, md: 16, lg: 24, xl: 28, pill: 999 };
 
-export const radius = { sm: 2, md: 4, lg: 6, xl: 8, pill: 6 };
+/** Sticker edge width; shadowOffset is the drop-shadow lift. */
+export const stroke = 5;
+export const shadowOffset = { tile: 10, control: 6 };
 
-/** Border width and shadow offsets. */
-export const stroke = 3;
-export const shadowOffset = { tile: 5, control: 3 };
+/** Families loaded in the root layout. Bricolage for everything, Caveat for scribbles. */
+export const font = {
+  400: 'Bricolage-400',
+  500: 'Bricolage-400',
+  600: 'Bricolage-600',
+  700: 'Bricolage-700',
+  800: 'Bricolage-800',
+  900: 'Bricolage-800',
+  hand: 'Caveat-600',
+  handBold: 'Caveat-700',
+} as const;

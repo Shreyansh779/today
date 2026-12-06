@@ -1,10 +1,6 @@
-import { useColorScheme } from 'react-native';
-import { darkTheme, lightTheme, type AppTheme } from './tokens';
+import { classic, type AppTheme } from './tokens';
 
 export * from './tokens';
 
-/** Theme follows the OS. Returns the active token set. */
-export function useTheme(): AppTheme {
-  const scheme = useColorScheme();
-  return scheme === 'dark' ? darkTheme : lightTheme;
-}
+/** The one look: classic stickers on light dotted paper. */
+export const useTheme = (): AppTheme => classic;

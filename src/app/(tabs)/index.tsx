@@ -1,22 +1,38 @@
-import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Linking, Text, View, type TextStyle } from 'react-native';
-import Animated from 'react-native-reanimated';
+import { useCallback, useEffect, useState } from 'react';
+import { Linking, View } from 'react-native';
 import { peek } from '../../api/cache';
 import { isoDate, svc, ttKey } from '../../api/services';
 import type { AttendanceCourse, AttendanceSummary, ClassSlot, LmsDeadline } from '../../api/types';
 import { Page } from '../../components/Page';
+import { Deadline } from '../../components/Deadline';
+import { UndoToast } from '../../components/Peel';
 import { Press } from '../../components/Press';
-import { PillButton, StatusBadge, statusOf, Tile, TileText, type Status, type TileColor } from '../../components/Tile';
+import { Hand, inkOf, RoundButton, Sticker, type Fill } from '../../components/Sticker';
+import { PillButton, StatusBadge, statusOf, type Status } from '../../components/Tile';
+import { Txt } from '../../components/Txt';
+import { deadlineFor, shortName, skipLine, WhatIf } from '../../components/WhatIf';
 import { useAsync } from '../../hooks/useAsync';
 import { useForeground } from '../../hooks/useForeground';
-import { useHiddenDeadlines } from '../../store/hiddenDeadlines';
 import { useSubjectColor } from '../../hooks/useSubjectColor';
+import { useHiddenDeadlines } from '../../store/hiddenDeadlines';
+import { syncReminders } from '../../store/reminders';
+import { reminders } from '../../api/plan';
+import { dayDone, dayOff } from '../../api/quips';
 import { markKey, matchCourse, useMarks, withMarks } from '../../store/marks';
 import { tileInk, useTheme } from '../../theme';
-import { enter, pop } from '../../theme/motion';
+import { haptic } from '../../theme/haptics';
 
 const hm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+const toMin = (hhmm: string) => {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+};
+const span = (min: number) => (min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`);
+const clock = (hhmm: string) => {
+  const h = Number(hhmm.slice(0, 2));
+  return `${h % 12 || 12}${hhmm.slice(3) === '00' ? '' : `:${hhmm.slice(3)}`}`;
+};
 
 export default function Today() {
   const t = useTheme();
@@ -26,232 +42,219 @@ export default function Today() {
   const tt = useAsync(() => svc.timetable(0), [fg], peek<ClassSlot[]>(ttKey(0))?.data ?? null);
   const att = useAsync((force) => svc.attendance(force), [fg], peek<AttendanceSummary>('attendance')?.data ?? null);
   const dl = useAsync(() => svc.lmsDeadlines(), [fg], peek<LmsDeadline[]>('lms:deadlines')?.data ?? null);
-  const { hidden } = useHiddenDeadlines();
+  const { hidden, hide, unhide } = useHiddenDeadlines();
+  const [peeled, setPeeled] = useState<number | null>(null);
+  const clearPeeled = useCallback(() => setPeeled(null), []);
   const subjectColor = useSubjectColor();
   const { marks, setMark } = useMarks();
 
   const todays = (tt.data ?? []).filter((c) => c.date === today).sort((a, b) => a.start.localeCompare(b.start));
   const nowHM = hm(now);
   const featured = todays.find((c) => c.start <= nowHM && nowHM < c.end) ?? todays.find((c) => c.start > nowHM) ?? null;
-  const later = todays.filter((c) => c !== featured && c.start > nowHM);
-  const earlier = todays.filter((c) => c !== featured && c.start <= nowHM);
+  const rest = todays.filter((c) => c !== featured);
+  const later = rest.filter((c) => c.start > nowHM);
 
   const courseFor = (c: ClassSlot): AttendanceCourse | null => {
     const m = matchCourse(att.data?.courses ?? [], c.courseName);
     return m && withMarks(m, marks);
   };
-  const statusFor = (c: ClassSlot): Status => {
-    const m = courseFor(c);
-    return m ? statusOf(m.present, m.total) : 'ok';
+  const cls = (c: ClassSlot) => {
+    const course = courseFor(c);
+    return {
+      c,
+      course,
+      color: subjectColor(c.courseName) as Fill,
+      status: (course ? statusOf(course.present, course.total) : 'ok') as Status,
+      deadline: deadlineFor(c.courseName, dl.data),
+      mark: marks[markKey(c)],
+      onMark: (v: boolean | null) => {
+        (v === null ? haptic.tap : v ? haptic.success : haptic.warning)();
+        setMark(markKey(c), v);
+      },
+    };
   };
-  const cls =(c: ClassSlot) => ({ c, color: subjectColor(c.courseName), status: statusFor(c), mark: marks[markKey(c)], onMark: (v: boolean | null) => setMark(markKey(c), v) });
 
-  const refreshing = tt.refreshing || att.refreshing;
-  const onRefresh = () => {
-    tt.refresh();
-    att.refresh();
-  };
+  // Margin scribbles: the tightest subject still to come, and the next long gap.
+  const risky = [featured, ...later].find((c) => c && cls(c).status !== 'ok');
+  const last = todays[todays.length - 1];
+  const ahead = [...(tt.data ?? []), ...(peek<ClassSlot[]>(ttKey(1))?.data ?? [])].filter((c) => c.date > today).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))[0];
+  const next = ahead ? { date: ahead.date, name: shortName(ahead.courseName), time: clock(ahead.start) } : null;
+  const off = dayOff(today, next);
+  const allDone = !!last && nowHM >= last.end ? dayDone(today, next) : null;
+  const freeTill = featured && featured.start > nowHM && toMin(featured.start) - toMin(nowHM) >= 60 ? `free till ${clock(featured.start)} :)` : null;
+
+  const deadlines = (dl.data ?? []).filter((d) => !hidden.has(d.id)).slice(0, 3);
+
+  // Reschedule reminders whenever the week or deadlines change (next week too, if cached). Peeled notes stay quiet.
+  useEffect(() => {
+    if (!tt.data && !dl.data) return;
+    const slots = [...(tt.data ?? []), ...(peek<ClassSlot[]>(ttKey(1))?.data ?? [])];
+    syncReminders(reminders(slots, (dl.data ?? []).filter((d) => !hidden.has(d.id)), Date.now(), shortName));
+  }, [tt.data, dl.data, hidden]);
 
   return (
-    <Page
-      eyebrow={now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' })}
-      title="Today"
-      refreshing={refreshing}
-      onRefresh={onRefresh}
-      right={
-        <Press onPress={() => router.push('/settings')} accessibilityLabel="Settings" hitSlop={10}>
-          <Ionicons name="settings-outline" size={24} color={t.text} />
-        </Press>
-      }>
-      {tt.loading ? (
-        <Tile>
-          <TileText muted>Loading your day…</TileText>
-        </Tile>
-      ) : todays.length === 0 ? (
-        <Tile>
-          <TileText style={{ fontSize: 18, fontWeight: '800' }}>No classes today</TileText>
-        </Tile>
-      ) : (
-        <View style={{ gap: 12 }}>
-          {featured ? (
-            <Animated.View entering={enter(0)}>
+    <View style={{ flex: 1 }}>
+      <Page
+        title="today!"
+        refreshing={tt.refreshing || att.refreshing}
+        onRefresh={() => {
+          tt.refresh();
+          att.refresh();
+        }}
+        right={
+          <View style={{ alignItems: 'flex-end', gap: 8, paddingBottom: 6 }}>
+            <View style={{ backgroundColor: t.colors.rose, borderWidth: 3, borderColor: t.edge, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5, transform: [{ rotate: '6deg' }] }}>
+              <Txt style={{ fontSize: 14, fontWeight: '800', color: t.on.rose }}>{now.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }).toLowerCase()}</Txt>
+            </View>
+            <Press
+              onPress={() => router.push('/settings')}
+              accessibilityRole="button"
+              accessibilityLabel="Settings"
+              hitSlop={8}
+              style={{ backgroundColor: tileInk, borderWidth: 3, borderColor: t.edge, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5, transform: [{ rotate: '-5deg' }] }}>
+              <Txt style={{ fontSize: 14, fontWeight: '800', color: t.colors.sage }}>⚙ me</Txt>
+            </Press>
+          </View>
+        }>
+        {tt.loading ? (
+          <Hand size={28}>loading your day…</Hand>
+        ) : todays.length === 0 ? (
+          <Sticker id="none" color="sage" tilt={-3}>
+            <Txt style={{ fontSize: 34, lineHeight: 36, fontWeight: '800', letterSpacing: -1.2, color: t.on.sage }}>{off.head}</Txt>
+            <Txt hand style={{ fontSize: 24, color: t.on.sage, marginTop: 4 }}>{off.line}</Txt>
+          </Sticker>
+        ) : (
+          <View style={{ gap: 14 }}>
+            {featured ? (
               <Featured {...cls(featured)} live={featured.start <= nowHM} now={now} />
-            </Animated.View>
-          ) : (
-            <Tile>
-              <TileText style={{ fontSize: 18, fontWeight: '900' }}>Done for today</TileText>
-              <TileText muted style={{ fontSize: 13, marginTop: 2 }}>No more classes. Mark the ones below if you haven&apos;t.</TileText>
-            </Tile>
-          )}
-
-          {later.length > 0 && (
-            <>
-              <SectionLabel>Later today</SectionLabel>
-              {later.map((c, i) => (
-                <Animated.View key={c.id} entering={enter(i + 1)}>
-                  <Upcoming {...cls(c)} />
-                </Animated.View>
+            ) : (
+              <Sticker id="done" color="grey" tilt={-2}>
+                <Txt style={{ fontSize: 30, fontWeight: '800', letterSpacing: -1, color: t.text }}>done for today</Txt>
+                <Txt style={{ fontSize: 14, fontWeight: '600', color: t.textMuted, marginTop: 2 }}>Mark the ones below if you haven&apos;t.</Txt>
+              </Sticker>
+            )}
+            {risky ? <Hand style={{ marginLeft: 8 }}>don&apos;t skip {shortName(risky.courseName)}!</Hand> : null}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 16 }}>
+              {rest.map((c, i) => (
+                <Small key={c.id} {...cls(c)} past={c.end <= nowHM} next={c === later[0] ? toMin(c.start) - toMin(nowHM) : null} index={i + 1} />
               ))}
-            </>
-          )}
-
-          {earlier.length > 0 && (
-            <>
-              <SectionLabel>Earlier today</SectionLabel>
-              {earlier.map((c, i) => (
-                <Animated.View key={c.id} entering={enter(later.length + i + 1)}>
-                  <Past {...cls(c)} />
-                </Animated.View>
-              ))}
-            </>
-          )}
-        </View>
-      )}
-
-      {(() => { const vis = (dl.data ?? []).filter((d) => !hidden.has(d.id)); return vis.length > 0 ? <Deadlines items={vis.slice(0, 3)} /> : null; })()}
-    </Page>
-  );
-}
-
-/** The next few LMS deadlines, as compact rows that open the native item screen. */
-function Deadlines({ items }: { items: LmsDeadline[] }) {
-  const t = useTheme();
-  return (
-    <View style={{ marginTop: 24 }}>
-      <SectionLabel style={{ marginBottom: 10 }}>Deadlines</SectionLabel>
-      <View style={{ gap: 10 }}>
-        {items.map((d) => {
-          const days = Math.round((d.due - Date.now()) / 86400000);
-          const soon = days <= 2;
-          const when = days < 0 ? 'Overdue' : days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`;
-          return (
-            <Tile
-              key={d.id}
-              color={soon ? 'rose' : 'sky'}
-              label={`${d.title}, ${when}`}
-              onPress={d.cmid > 0 && d.courseId > 0 ? () => router.push({ pathname: '/item/[cmid]', params: { cmid: String(d.cmid), courseId: String(d.courseId), title: d.title } }) : undefined}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                <View style={{ flex: 1 }}>
-                  <TileText on={soon ? 'rose' : 'sky'} style={{ fontSize: 15, fontWeight: '800' }} numberOfLines={1}>{d.title}</TileText>
-                  <TileText on={soon ? 'rose' : 'sky'} muted style={{ fontSize: 12, fontWeight: '700', marginTop: 1 }} numberOfLines={1}>{d.course}</TileText>
-                </View>
-                <TileText on={soon ? 'rose' : 'sky'} style={{ fontSize: 13, fontWeight: '800' }}>{when}</TileText>
-              </View>
-            </Tile>
-          );
-        })}
-      </View>
-    </View>
-  );
-}
-
-type ClassProps = { c: ClassSlot; color: TileColor; status: Status; mark?: boolean; onMark: (v: boolean | null) => void };
-
-const toMin = (hhmm: string) => {
-  const [h, m] = hhmm.split(':').map(Number);
-  return h * 60 + m;
-};
-const span = (min: number) => (min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`);
-
-function SectionLabel({ children, style }: { children: string; style?: TextStyle }) {
-  const t = useTheme();
-  return (
-    <Text accessibilityRole="header" style={[{ fontSize: 13, fontWeight: '900', letterSpacing: 0.8, textTransform: 'uppercase', color: t.textMuted, marginTop: 8 }, style]}>
-      {children}
-    </Text>
-  );
-}
-
-/** The class happening now (or next): where to be is the biggest thing on the screen. */
-function Featured({ c, color, status, mark, onMark, live, now }: ClassProps & { live: boolean; now: Date }) {
-  const mins = toMin(hm(now));
-  const when = live ? `${span(toMin(c.end) - mins)} left` : `starts in ${span(toMin(c.start) - mins)}`;
-  return (
-    <Tile color={color}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-        <View style={{ backgroundColor: tileInk, paddingHorizontal: 8, paddingVertical: 3 }}>
-          <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '900', letterSpacing: 0.8 }}>{live ? 'NOW' : 'NEXT'}</Text>
-        </View>
-        <TileText on={color} style={{ fontSize: 14, fontWeight: '900', fontVariant: ['tabular-nums'] }}>
-          {c.start}–{c.end}
-        </TileText>
-        <TileText on={color} muted style={{ fontSize: 13, fontWeight: '800' }}>· {when}</TileText>
-      </View>
-      <TileText on={color} style={{ fontSize: 21, fontWeight: '900', marginTop: 10, letterSpacing: -0.3 }}>{c.courseName}</TileText>
-      {c.room ? (
-        <View style={{ marginTop: 8 }}>
-          <TileText on={color} muted style={{ fontSize: 11, fontWeight: '900', letterSpacing: 0.8 }}>ROOM</TileText>
-          <TileText on={color} style={{ fontSize: 40, fontWeight: '900', letterSpacing: -1, lineHeight: 44, fontVariant: ['tabular-nums'] }}>{c.room}</TileText>
-        </View>
-      ) : null}
-      {c.faculty ? <TileText on={color} muted style={{ fontSize: 13, fontWeight: '700', marginTop: 4 }}>{c.faculty}</TileText> : null}
-      <StatusBadge status={status} style={{ marginTop: 10 }} />
-      {(c.link || live) && (
-        <View style={{ flexDirection: 'row', gap: 10, marginTop: 14, alignItems: 'center', flexWrap: 'wrap' }}>
-          {c.link && <PillButton filled label="Join class ↗" a11y={`Join ${c.courseName} online`} onPress={() => Linking.openURL(c.link!)} />}
-          {live && <Attend mark={mark} onMark={onMark} on={color} />}
-        </View>
-      )}
-    </Tile>
-  );
-}
-
-/** A class still to come: time on the left, one per row, in order. */
-function Upcoming({ c, color, status }: ClassProps) {
-  const t = useTheme();
-  return (
-    <View style={{ flexDirection: 'row', gap: 10 }}>
-      <View style={{ width: 48, paddingTop: 14 }}>
-        <Text style={{ fontSize: 15, fontWeight: '900', color: t.text, fontVariant: ['tabular-nums'] }}>{c.start}</Text>
-        <Text style={{ fontSize: 12, fontWeight: '600', color: t.textMuted, fontVariant: ['tabular-nums'] }}>{c.end}</Text>
-      </View>
-      <Tile color={color} style={{ flex: 1 }}>
-        <StatusBadge status={status} style={{ marginBottom: 6 }} />
-        <TileText on={color} style={{ fontSize: 16, fontWeight: '900' }}>{c.courseName}</TileText>
-        <TileText on={color} style={{ fontSize: 14, fontWeight: '800', marginTop: 3 }}>
-          {[c.room, c.faculty].filter(Boolean).join(' · ')}
-        </TileText>
-        {c.link && (
-          <View style={{ flexDirection: 'row', marginTop: 10 }}>
-            <PillButton small filled label="Join ↗" a11y={`Join ${c.courseName} online`} onPress={() => Linking.openURL(c.link!)} />
+            </View>
+            {freeTill || allDone ? <Hand rotate={3} style={{ alignSelf: 'flex-end', marginRight: 10 }}>{freeTill ?? allDone}</Hand> : null}
           </View>
         )}
-      </Tile>
+
+        {deadlines.length > 0 && (
+          <View style={{ marginTop: 28, gap: 14 }}>
+            <Hand size={26} rotate={-2}>due soon ↓</Hand>
+            {deadlines.map((d, i) => (
+              <Deadline key={d.id} d={d} index={i} color={t.colors.butter} onPeel={() => (hide(d.id), setPeeled(d.id))} />
+            ))}
+          </View>
+        )}
+      </Page>
+      {peeled !== null && (
+        <UndoToast
+          text="note peeled off"
+          onUndo={() => {
+            unhide(peeled);
+            setPeeled(null);
+          }}
+          onDone={clearPeeled}
+        />
+      )}
     </View>
   );
 }
 
-/** A class already over: plain and compact, just there to mark attendance. */
-function Past({ c, mark, onMark }: ClassProps) {
+type ClassProps = {
+  c: ClassSlot;
+  course: AttendanceCourse | null;
+  color: Fill;
+  status: Status;
+  deadline: LmsDeadline | undefined;
+  mark: boolean | undefined;
+  onMark: (v: boolean | null) => void;
+};
+
+/** The class happening now (or next): room is the biggest thing on the screen. */
+function Featured({ c, course, color, status, deadline, mark, onMark, live, now }: ClassProps & { live: boolean; now: Date }) {
   const t = useTheme();
+  const ink = inkOf(t, color);
+  const mins = toMin(hm(now));
+  const when = live ? `● now · ${span(toMin(c.end) - mins)} left` : `next · in ${span(toMin(c.start) - mins)}`;
   return (
-    <Tile>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <Text style={{ width: 44, fontSize: 13, fontWeight: '900', color: t.textMuted, fontVariant: ['tabular-nums'] }}>{c.start}</Text>
-        <View style={{ flex: 1, gap: 6 }}>
-          <TileText numberOfLines={1} style={{ fontSize: 14, fontWeight: '800' }}>{c.courseName}</TileText>
-          <Attend mark={mark} onMark={onMark} on="paper" />
+    <Sticker
+      id={`f-${c.id}`}
+      color={color}
+      tilt={-2.5}
+      stamp={mark === undefined ? null : mark ? 'ATTENDED!' : 'SKIPPED'}
+      label={`${c.courseName}, ${when}, room ${c.room ?? 'unknown'}`}
+      back={<WhatIf course={course} deadline={deadline} />}>
+      <Txt style={{ fontSize: 13, fontWeight: '700', color: ink, opacity: 0.8, paddingRight: 28 }}>
+        {when} · {c.start}–{c.end}
+      </Txt>
+      {c.room ? <Txt style={{ fontSize: 76, lineHeight: 74, fontWeight: '800', letterSpacing: -4, color: ink, marginTop: 6 }} numberOfLines={1} adjustsFontSizeToFit>{c.room}</Txt> : null}
+      <Txt style={{ fontSize: 20, lineHeight: 22, fontWeight: '800', letterSpacing: -0.4, color: ink, marginTop: 4 }}>{c.courseName}</Txt>
+      <StatusBadge status={status} style={{ marginTop: 8 }} />
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 10, marginTop: 12 }}>
+        <View style={{ flex: 1 }}>
+          {c.faculty ? <Txt style={{ fontSize: 13, fontWeight: '600', color: ink, opacity: 0.85 }}>{c.faculty}</Txt> : null}
+          {skipLine(course) ? <Txt style={{ fontSize: 13, fontWeight: '700', color: ink }}>{skipLine(course)}</Txt> : null}
         </View>
+        {live ? (
+          mark === undefined ? (
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <RoundButton label="✓" a11y="Mark attended" filled onPress={() => onMark(true)} />
+              <RoundButton label="✕" a11y="Mark skipped" onPress={() => onMark(false)} />
+            </View>
+          ) : (
+            <PillButton small label="undo" a11y="Undo mark" onPress={() => onMark(null)} />
+          )
+        ) : null}
       </View>
-    </Tile>
+      {c.link ? (
+        <View style={{ flexDirection: 'row', marginTop: 12 }}>
+          <PillButton filled label="join online ↗" a11y={`Join ${c.courseName} online`} onPress={() => Linking.openURL(c.link!)} />
+        </View>
+      ) : null}
+    </Sticker>
   );
 }
 
-/** "Attended?" ✓ / ✕, or the mark with an Undo. */
-function Attend({ mark, onMark, on }: { mark?: boolean; onMark: (v: boolean | null) => void; on: TileColor }) {
-  if (mark !== undefined)
-    return (
-      <Animated.View entering={pop} style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-        <TileText on={on} style={{ fontSize: 13, fontWeight: '800' }}>{mark ? '✓ Attended' : '✕ Missed'}</TileText>
-        <Press onPress={() => onMark(null)} accessibilityLabel="Undo mark" hitSlop={10}>
-          <TileText on={on} muted style={{ fontSize: 13, fontWeight: '700', textDecorationLine: 'underline' }}>Undo</TileText>
-        </Press>
-      </Animated.View>
-    );
+/** Every other class today, as a half-width sticker. Past ones go grey and ask to be marked. */
+function Small({ c, course, color, mark, onMark, past, next, index }: ClassProps & { past: boolean; next: number | null; index: number }) {
+  const t = useTheme();
+  const fill: Fill = past ? 'grey' : color;
+  const ink = inkOf(t, fill);
+  const top = past ? (mark === undefined ? `mark it? · ${c.start}` : mark ? '✓ attended' : '✕ skipped') : next !== null ? `in ${span(next)} · ${c.start}` : `later · ${c.start}`;
   return (
-    <View style={{ flexDirection: 'row', gap: 6 }}>
-      <PillButton label="✓" a11y="Mark attended" onPress={() => onMark(true)} />
-      <PillButton label="✕" a11y="Mark missed" onPress={() => onMark(false)} />
-    </View>
+    <Sticker
+      id={`s-${c.id}`}
+      index={index}
+      color={fill}
+      style={{ width: '48%' }}
+      face={{ padding: 14 }}
+      stamp={past && mark !== undefined ? (mark ? 'ATTENDED!' : 'SKIPPED') : null}
+      label={`${c.courseName} at ${c.start}`}
+      back={<WhatIf course={course} compact />}>
+      <Txt style={{ fontSize: 12, fontWeight: '700', color: ink, opacity: 0.8, paddingRight: 22 }}>{top}</Txt>
+      {c.room ? <Txt style={{ fontSize: 34, lineHeight: 34, fontWeight: '800', letterSpacing: -1.6, color: ink, marginTop: 6 }} numberOfLines={1} adjustsFontSizeToFit>{c.room}</Txt> : null}
+      <Txt style={{ fontSize: 13, lineHeight: 15, fontWeight: '700', color: ink, marginTop: 4 }} numberOfLines={2}>{c.courseName}</Txt>
+      {c.faculty ? <Txt style={{ fontSize: 12, fontWeight: '600', color: ink, opacity: 0.8, marginTop: 3 }} numberOfLines={1}>{c.faculty}</Txt> : null}
+      {past && mark === undefined ? (
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+          <RoundButton label="✓" a11y={`Mark ${c.courseName} attended`} filled onPress={() => onMark(true)} />
+          <RoundButton label="✕" a11y={`Mark ${c.courseName} skipped`} onPress={() => onMark(false)} />
+        </View>
+      ) : past ? (
+        <Press onPress={() => onMark(null)} accessibilityRole="button" accessibilityLabel="Undo mark" hitSlop={8} style={{ marginTop: 8, alignSelf: 'flex-start' }}>
+          <Txt style={{ fontSize: 13, fontWeight: '700', color: ink, textDecorationLine: 'underline' }}>undo</Txt>
+        </Press>
+      ) : c.link ? (
+        <View style={{ flexDirection: 'row', marginTop: 8 }}>
+          <PillButton small filled label="join ↗" a11y={`Join ${c.courseName} online`} onPress={() => Linking.openURL(c.link!)} />
+        </View>
+      ) : null}
+    </Sticker>
   );
 }

@@ -1,18 +1,22 @@
 import { useSyncExternalStore } from 'react';
-import { RefreshControl, ScrollView, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { beQuiet, getFailures, subscribeFailures } from '../api/diag';
 import { useTheme } from '../theme';
+import { Hand, Paper, Tape } from './Sticker';
 import { Tile, TileText } from './Tile';
+import { Txt as Text } from './Txt';
 
 /**
- * A tab screen: eyebrow + large title, pull to refresh, failures shown inline.
+ * A tab screen on dotted paper: taped eyebrow, huge lowercase title, an optional
+ * scribbled note, pull to refresh, failures shown inline.
  * The scroll view starts BELOW the safe area, so the refresh spinner sits under
  * the Dynamic Island instead of behind it.
  */
 export function Page({
   eyebrow,
   title,
+  note,
   right,
   refreshing,
   onRefresh,
@@ -20,6 +24,7 @@ export function Page({
 }: {
   eyebrow?: string;
   title: string;
+  note?: string;
   right?: React.ReactNode;
   refreshing?: boolean;
   onRefresh?: () => void;
@@ -28,9 +33,9 @@ export function Page({
   const t = useTheme();
   const insets = useSafeAreaInsets();
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg, paddingTop: insets.top }}>
+    <Paper style={{ paddingTop: insets.top }}>
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 120 }}
+        contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 120 }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           onRefresh ? (
@@ -41,20 +46,21 @@ export function Page({
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 16 }}>
           <View style={{ flex: 1 }}>
             {eyebrow ? (
-              <View style={{ alignSelf: 'flex-start', backgroundColor: t.tint, paddingHorizontal: 8, paddingVertical: 3, marginBottom: 6, transform: [{ rotate: '-1.5deg' }] }}>
-                <Text style={{ fontSize: 12, fontWeight: '900', letterSpacing: 0.8, textTransform: 'uppercase', color: t.tintOn }}>{eyebrow}</Text>
-              </View>
+              <Tape style={{ alignSelf: 'flex-start', marginBottom: 4 }}>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: t.text }}>{eyebrow}</Text>
+              </Tape>
             ) : null}
-            <Text style={{ fontSize: 38, fontWeight: '900', color: t.text, letterSpacing: -1.5, textTransform: 'uppercase' }} accessibilityRole="header">
-              {title}
+            <Text style={{ fontSize: 64, lineHeight: 62, fontWeight: '800', color: t.text, letterSpacing: -3.5, paddingTop: 6 }} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
+              {title.toLowerCase()}
             </Text>
+            {note ? <Hand style={{ alignSelf: 'flex-start', marginTop: 2, marginLeft: 4 }}>{note}</Hand> : null}
           </View>
           {right}
         </View>
         <Failures />
         {children}
       </ScrollView>
-    </View>
+    </Paper>
   );
 }
 

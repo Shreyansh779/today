@@ -1,18 +1,20 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Linking, Text, View } from 'react-native';
+import { Linking, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { peek } from '../../api/cache';
+import { freeDay } from '../../api/quips';
 import { isoDate, monday, svc, ttKey } from '../../api/services';
 import type { AttendanceSummary, ClassSlot } from '../../api/types';
 import { Page } from '../../components/Page';
 import { Press } from '../../components/Press';
-import { PillButton, StatusBadge, statusOf, Tile, TileText } from '../../components/Tile';
+import { Hand, stickerFace, Tape } from '../../components/Sticker';
+import { PillButton, StatusBadge, statusOf } from '../../components/Tile';
+import { Txt } from '../../components/Txt';
 import { useAsync } from '../../hooks/useAsync';
 import { useForeground } from '../../hooks/useForeground';
 import { useSubjectColor } from '../../hooks/useSubjectColor';
 import { matchCourse } from '../../store/marks';
-import { pastel, radius, tileInk, useTheme } from '../../theme';
+import { tileInk, useTheme } from '../../theme';
 import { crossfade, enter, pageIn } from '../../theme/motion';
 
 const hm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
@@ -49,112 +51,123 @@ export default function Timetable() {
   const fmt = (d: Date) => d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
   const classesOn = (iso: string) => (data ?? []).filter((c) => c.date === iso).length;
 
+  const pill = (label: string, onPress: () => void, a11y: string, fill?: string) => (
+    <Press
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={a11y}
+      hitSlop={6}
+      style={{ backgroundColor: fill ?? t.paper, borderWidth: 3, borderColor: t.edge, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5, boxShadow: `0px 6px 12px -6px ${t.shadow}` }}>
+      <Txt style={{ fontSize: 15, fontWeight: '800', color: fill ? tileInk : t.text }}>{label}</Txt>
+    </Press>
+  );
+
   return (
     <Page
-      eyebrow={week === 0 ? 'This week' : `${fmt(dates[0])} – ${fmt(dates[6])}`}
-      title="Timetable"
+      eyebrow={week === 0 ? 'this week' : `${fmt(dates[0])} – ${fmt(dates[6])}`}
+      title="week"
       refreshing={refreshing}
       onRefresh={refresh}
       right={
-        <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center' }}>
-          {!onToday && (
-            <Press onPress={goToday} accessibilityLabel="Go to today" hitSlop={8}>
-              <View style={{ borderWidth: 3, borderColor: t.edge, borderRadius: radius.sm, backgroundColor: pastel.butter, paddingHorizontal: 10, paddingVertical: 4, marginRight: 4 }}>
-                <Text style={{ color: tileInk, fontSize: 12, fontWeight: '900', letterSpacing: 0.5, textTransform: 'uppercase' }}>Today</Text>
-              </View>
-            </Press>
-          )}
-          <Press onPress={() => goWeek(week - 1)} accessibilityLabel="Previous week" hitSlop={8} style={{ padding: 6 }}>
-            <Ionicons name="chevron-back" size={24} color={t.text} />
-          </Press>
-          <Press onPress={() => goWeek(week + 1)} accessibilityLabel="Next week" hitSlop={8} style={{ padding: 6 }}>
-            <Ionicons name="chevron-forward" size={24} color={t.text} />
-          </Press>
+        <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', paddingBottom: 8 }}>
+          {!onToday && pill('today', goToday, 'Go to today', t.colors.butter)}
+          {pill('‹', () => goWeek(week - 1), 'Previous week')}
+          {pill('›', () => goWeek(week + 1), 'Next week')}
         </View>
       }>
-      <Animated.View key={`w${week}`} entering={pageIn(dir)} style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 18 }}>
-        {dates.map((d) => {
+      {/* washi-tape day tabs */}
+      <Animated.View key={`w${week}`} entering={pageIn(dir)} style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: -6, zIndex: 2 }}>
+        {dates.map((d, i) => {
           const iso = isoDate(d);
           const active = iso === sel;
+          const lit = active || iso === today;
           const n = classesOn(iso);
           return (
-            <Press key={iso} onPress={() => setDay(iso)} accessibilityLabel={`${d.toDateString()}, ${n} classes`} accessibilityState={{ selected: active }}>
-              <View
-                style={{
-                  width: 44, paddingVertical: 8, borderRadius: radius.sm, alignItems: 'center',
-                  backgroundColor: active ? t.tint : iso === today ? pastel.butter : t.paper,
-                  borderWidth: active || iso === today ? 3 : 2, borderColor: t.edge,
-                }}>
-                <Text style={{ fontSize: 11, fontWeight: '700', color: active ? t.tintOn : iso === today ? tileInk : t.textMuted, textTransform: 'uppercase' }}>{d.toLocaleDateString('en-US', { weekday: 'short' })}</Text>
-                <Text style={{ fontSize: 17, fontWeight: '900', color: active ? t.tintOn : iso === today ? tileInk : t.text }}>{d.getDate()}</Text>
-                {/* one dot per class, up to 4 */}
-                <View style={{ flexDirection: 'row', gap: 2, height: 4, marginTop: 4 }}>
-                  {Array.from({ length: Math.min(n, 4) }, (_, i) => (
-                    <View key={i} style={{ width: 4, height: 4, backgroundColor: active ? t.tintOn : iso === today ? tileInk : t.textMuted }} />
+            <Press key={iso} onPress={() => setDay(iso)} accessibilityRole="tab" accessibilityLabel={`${d.toDateString()}, ${n} classes`} accessibilityState={{ selected: active }} hitSlop={4}>
+              <Tape
+                rotate={active ? -4 : i % 2 ? 2 : -2}
+                color={active ? t.colors.sage : iso === today ? t.colors.butter : undefined}
+                style={{ width: 44, alignItems: 'center', paddingHorizontal: 0, paddingVertical: 7, marginTop: active ? 0 : 4 }}>
+                <Txt style={{ fontSize: 11, fontWeight: '700', color: lit ? tileInk : t.textMuted }}>{d.toLocaleDateString('en-US', { weekday: 'short' }).toLowerCase()}</Txt>
+                <Txt style={{ fontSize: 18, lineHeight: 20, fontWeight: '800', color: lit ? tileInk : t.text }}>{d.getDate()}</Txt>
+                <View style={{ flexDirection: 'row', gap: 2, height: 4, marginTop: 3 }}>
+                  {Array.from({ length: Math.min(n, 4) }, (_, k) => (
+                    <View key={k} style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: lit ? tileInk : t.textMuted }} />
                   ))}
                 </View>
-              </View>
+              </Tape>
             </Press>
           );
         })}
       </Animated.View>
 
-      {slots.length > 0 && (
-        <Text style={{ fontSize: 13, fontWeight: '800', color: t.textMuted, marginBottom: 10 }}>
-          {selected.toLocaleDateString('en-IN', { weekday: 'long' })} · {slots.length} class{slots.length > 1 ? 'es' : ''} · {slots[0].start}–{slots[slots.length - 1].end}
-        </Text>
-      )}
-
-      {loading ? (
-        <Tile>
-          <TileText muted>Loading…</TileText>
-        </Tile>
-      ) : slots.length === 0 ? (
-        <Tile>
-          <TileText style={{ fontSize: 16, fontWeight: '800' }}>No classes</TileText>
-          <TileText muted style={{ fontSize: 13, marginTop: 2 }}>Nothing scheduled for {selected.toLocaleDateString('en-IN', { weekday: 'long' })}.</TileText>
-        </Tile>
-      ) : (
-        <Animated.View key={sel} entering={crossfade} style={{ gap: 12 }}>
-          {slots.map((c, i) => {
-            const col = subjectColor(c.courseName);
+      {/* the notebook page for the selected day */}
+      <Animated.View
+        key={sel}
+        entering={crossfade}
+        style={[stickerFace(t, t.mode === 'dark' ? '#1B1B19' : '#FFFFFF', 12), { borderRadius: 18, paddingTop: 18, paddingBottom: 10, overflow: 'hidden' }]}>
+        <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 66, width: 2, backgroundColor: 'rgba(227,23,10,0.35)' }} />
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingLeft: 78, paddingRight: 16, paddingBottom: 8 }}>
+          <Txt style={{ fontSize: 22, fontWeight: '800', letterSpacing: -0.6, color: t.text }}>{selected.toLocaleDateString('en-IN', { weekday: 'long' }).toLowerCase()}</Txt>
+          {slots.length > 0 && (
+            <Txt style={{ fontSize: 13, fontWeight: '600', color: t.textMuted }}>
+              {slots.length} class{slots.length > 1 ? 'es' : ''} · {slots[0].start}–{slots[slots.length - 1].end}
+            </Txt>
+          )}
+        </View>
+        {loading ? (
+          <Line>
+            <Hand>flipping pages…</Hand>
+          </Line>
+        ) : slots.length === 0 ? (
+          <Line>
+            <Hand size={26}>{freeDay(sel)}</Hand>
+          </Line>
+        ) : (
+          slots.map((c, i) => {
             const m = matchCourse(courses, c.courseName);
             const live = sel === today && c.start <= hm(now) && hm(now) < c.end;
             return (
-              <Animated.View key={c.id} entering={enter(i)} style={{ flexDirection: 'row', gap: 10 }}>
-                {/* time rail */}
-                <View style={{ width: 48, paddingTop: 12 }}>
-                  <Text style={{ fontSize: 15, fontWeight: '900', color: t.text, fontVariant: ['tabular-nums'] }}>{c.start}</Text>
-                  <Text style={{ fontSize: 12, fontWeight: '600', color: t.textMuted, fontVariant: ['tabular-nums'] }}>{c.end}</Text>
-                </View>
-                <Tile color={col} style={{ flex: 1 }}>
-                  <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-                    {live && <Tag label="NOW" />}
+              <Animated.View key={c.id} entering={enter(i)}>
+                <Line margin={<Txt hand style={{ fontSize: 24, lineHeight: 24, color: live ? t.danger : t.text }}>{c.start}</Txt>}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: t.colors[subjectColor(c.courseName)], borderWidth: 2, borderColor: t.edge }} />
+                    {live && (
+                      <View style={{ backgroundColor: t.danger, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 1 }}>
+                        <Txt style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '800' }}>now</Txt>
+                      </View>
+                    )}
                     {m && <StatusBadge status={statusOf(m.present, m.total)} />}
                   </View>
-                  <TileText on={col} style={{ fontSize: 16, fontWeight: '800', marginTop: live || (m && statusOf(m.present, m.total) !== 'ok') ? 6 : 0 }}>{c.courseName}</TileText>
-                  <TileText on={col} muted style={{ fontSize: 13, fontWeight: '600', marginTop: 3 }}>
-                    {[c.room, c.faculty].filter(Boolean).join(' · ')}
-                  </TileText>
+                  <Txt style={{ fontSize: 17, lineHeight: 20, fontWeight: '800', color: t.text, marginTop: 4 }}>{c.courseName}</Txt>
+                  <Txt style={{ fontSize: 13, fontWeight: '600', color: t.textMuted, marginTop: 2 }}>{[c.room, c.faculty, `till ${c.end}`].filter(Boolean).join(' · ')}</Txt>
                   {c.link && (
-                    <View style={{ flexDirection: 'row', marginTop: 10 }}>
-                      <PillButton filled label="Join class ↗" a11y={`Join ${c.courseName} online`} onPress={() => Linking.openURL(c.link!)} />
+                    <View style={{ flexDirection: 'row', marginTop: 8 }}>
+                      <PillButton small filled label="join online ↗" a11y={`Join ${c.courseName} online`} onPress={() => Linking.openURL(c.link!)} />
                     </View>
                   )}
-                </Tile>
+                </Line>
               </Animated.View>
             );
-          })}
-        </Animated.View>
-      )}
+          })
+        )}
+      </Animated.View>
+      {slots.length >= 5 ? (
+        <Hand rotate={3} style={{ alignSelf: 'flex-end', marginTop: 10, marginRight: 8 }}>
+          long day :(
+        </Hand>
+      ) : null}
     </Page>
   );
 }
 
-function Tag({ label }: { label: string }) {
+/** One ruled line of the notebook: time in the margin, the class after it. */
+function Line({ margin, children }: { margin?: React.ReactNode; children: React.ReactNode }) {
+  const t = useTheme();
   return (
-    <View style={{ backgroundColor: '#FFFFFF', borderWidth: 2, borderColor: tileInk, borderRadius: radius.sm, paddingHorizontal: 8, paddingVertical: 2 }}>
-      <Text style={{ fontSize: 10.5, fontWeight: '900', letterSpacing: 0.4, color: tileInk }}>{label}</Text>
+    <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: t.mode === 'dark' ? 'rgba(120,160,255,0.18)' : 'rgba(61,91,255,0.18)', paddingVertical: 12 }}>
+      <View style={{ width: 66, alignItems: 'center', paddingTop: 2 }}>{margin}</View>
+      <View style={{ flex: 1, paddingLeft: 12, paddingRight: 14 }}>{children}</View>
     </View>
   );
 }

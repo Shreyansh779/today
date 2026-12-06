@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import { ActivityIndicator, Text, type ViewStyle } from 'react-native';
+import { ActivityIndicator, type ViewStyle } from 'react-native';
 import { radius, shadowOffset, useTheme } from '../theme';
 import { Slab } from './Slab';
+import { Txt as Text } from './Txt';
 
-/** Full-width primary action: solid block on a hard shadow, uppercase label. */
+/** Full-width primary action: a fat ink pill sticker. */
 export function Button({
   label,
   onPress,
@@ -26,13 +27,13 @@ export function Button({
       accessibilityState={{ busy: !!loading }}
       style={style}
       offset={shadowOffset.control + 1}
-      radius={radius.md}
+      radius={radius.pill}
       face={{ height: 56, backgroundColor: t.tint, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }}>
       {loading ? (
         <ActivityIndicator color={t.tintOn} />
       ) : (
         <>
-          <Text style={{ color: t.tintOn, fontSize: 16, fontWeight: '900', letterSpacing: 0.8, textTransform: 'uppercase' }}>{label}</Text>
+          <Text style={{ color: t.tintOn, fontSize: 18, fontWeight: '800' }}>{label}</Text>
           {icon && <Ionicons name={icon} size={18} color={t.tintOn} />}
         </>
       )}
