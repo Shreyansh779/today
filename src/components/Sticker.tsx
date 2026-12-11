@@ -7,6 +7,7 @@ import Animated, {
   Keyframe,
   ReduceMotion,
   interpolate,
+  makeMutable,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
@@ -21,6 +22,8 @@ import { Txt } from './Txt';
 
 export type Fill = ColorKey | 'paper' | 'grey';
 const RM = ReduceMotion.System;
+/** Highest z handed out so far: the sticker you touched last sits on top. */
+const topZ = makeMutable(0);
 const { lift: liftBuzz, drop: dropBuzz } = haptic; // plain refs for runOnJS inside worklets
 const pop = Easing.bezier(0.2, 1.6, 0.4, 1); // the overshoot that makes a sticker "slap" down
 
@@ -92,6 +95,7 @@ export function Sticker({
   const x = useSharedValue(saved?.x ?? 0);
   const y = useSharedValue(saved?.y ?? 0);
   const lift = useSharedValue(0);
+  const z = useSharedValue(saved?.z ?? 0);
   const flip = useSharedValue(0);
   const [flipped, setFlipped] = useState(false);
   const r = tilt ?? tiltOf(id);
@@ -100,7 +104,9 @@ export function Sticker({
   useEffect(() => {
     x.value = withSpring(saved?.x ?? 0);
     y.value = withSpring(saved?.y ?? 0);
-  }, [saved?.x, saved?.y, x, y]);
+    z.value = saved?.z ?? 0;
+    topZ.value = Math.max(topZ.value, z.value); // so the next drag lands above every saved one
+  }, [saved?.x, saved?.y, saved?.z, x, y, z]);
 
   const toggle = () => {
     if (!back) return;
@@ -108,7 +114,7 @@ export function Sticker({
     flip.value = withTiming(flipped ? 0 : 180, { duration: 420, easing: Easing.out(Easing.back(1.4)), reduceMotion: RM });
     setFlipped(!flipped);
   };
-  const save = (nx: number, ny: number) => setPrefs((p) => ({ pos: { ...p.pos, [id]: { x: nx, y: ny } } }));
+  const save = (nx: number, ny: number, nz: number) => setPrefs((p) => ({ pos: { ...p.pos, [id]: { x: nx, y: ny, z: nz } } }));
 
   const sx = useSharedValue(0);
   const sy = useSharedValue(0);
@@ -116,6 +122,8 @@ export function Sticker({
     .enabled(!fixed)
     .activateAfterLongPress(350)
     .onStart(() => {
+      topZ.value = Math.max(topZ.value, z.value) + 1;
+      z.value = topZ.value;
       sx.value = x.value;
       sy.value = y.value;
       lift.value = withTiming(1, { duration: 120 });
@@ -130,12 +138,13 @@ export function Sticker({
       if (Math.hypot(e.translationX, e.translationY) < 6) runOnJS(toggle)();
       else {
         runOnJS(dropBuzz)();
-        runOnJS(save)(Math.round(x.value), Math.round(y.value));
+        runOnJS(save)(Math.round(x.value), Math.round(y.value), z.value);
       }
     });
 
+  // zIndex only orders siblings, so it goes on the slot (the sticker's place in the page), not inside it.
+  const slotZ = useAnimatedStyle(() => ({ zIndex: z.value }));
   const outer = useAnimatedStyle(() => ({
-    zIndex: lift.value > 0 ? 20 : 0,
     transform: [{ translateX: x.value }, { translateY: y.value }, { rotate: `${interpolate(lift.value, [0, 1], [r, 0])}deg` }, { scale: 1 + lift.value * 0.06 }],
   }));
   const front = useAnimatedStyle(() => ({ opacity: flip.value < 90 ? 1 : 0, transform: [{ perspective: 900 }, { rotateY: `${flip.value}deg` }] }));
@@ -159,7 +168,7 @@ export function Sticker({
   );
 
   return (
-    <Animated.View entering={stickIn(index)} style={style}>
+    <Animated.View entering={stickIn(index)} style={[style, slotZ]}>
       <GestureDetector gesture={drag}>
         <Animated.View
           style={outer}

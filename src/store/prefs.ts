@@ -7,7 +7,7 @@ import { useSyncExternalStore } from 'react';
  * Same store shape as marks.ts.
  */
 export type Prefs = {
-  pos: Record<string, { x: number; y: number }>;
+  pos: Record<string, { x: number; y: number; z?: number }>; // z: stacking order, last dragged on top
   notes: Record<string, string>;
 };
 const K = 'myupesx.prefs';
