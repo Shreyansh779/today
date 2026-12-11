@@ -3,8 +3,10 @@ import { Linking, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { peek } from '../../api/cache';
 import { freeDay } from '../../api/quips';
+import { weeksFrom } from '../../api/calendar';
 import { isoDate, monday, svc, ttKey } from '../../api/services';
 import type { AttendanceSummary, ClassSlot } from '../../api/types';
+import { DatePicker } from '../../components/DatePicker';
 import { Page } from '../../components/Page';
 import { Press } from '../../components/Press';
 import { Hand, stickerFace, Tape } from '../../components/Sticker';
@@ -45,6 +47,14 @@ export default function Timetable() {
     setWeek(0);
     setDay(today);
   };
+  const [picking, setPicking] = useState(false);
+  const pick = (d: Date) => {
+    const w = weeksFrom(now, d);
+    setPicking(false);
+    setDir(w >= week ? 1 : -1);
+    setWeek(w);
+    setDay(isoDate(d));
+  };
   const onToday = week === 0 && day === today;
   const sel = isoDate(selected);
   const slots = (data ?? []).filter((c) => c.date === sel).sort((a, b) => a.start.localeCompare(b.start));
@@ -65,6 +75,7 @@ export default function Timetable() {
   return (
     <Page
       eyebrow={week === 0 ? 'this week' : `${fmt(dates[0])} – ${fmt(dates[6])}`}
+      onEyebrow={() => setPicking(true)}
       title="week"
       refreshing={refreshing}
       onRefresh={refresh}
@@ -157,6 +168,7 @@ export default function Timetable() {
           long day :(
         </Hand>
       ) : null}
+      {picking ? <DatePicker value={selected} onPick={pick} onClose={() => setPicking(false)} /> : null}
     </Page>
   );
 }

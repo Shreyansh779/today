@@ -6,8 +6,6 @@ import { Txt } from '../../components/Txt';
 import { useAuth } from '../../store/auth';
 import { tileInk, useTheme } from '../../theme';
 import { haptic } from '../../theme/haptics';
-import { useShake } from '../../hooks/useShake';
-import { getPrefs, setPrefs } from '../../store/prefs';
 
 const LABEL: Record<string, string> = { index: 'today', attendance: 'attendance', timetable: 'week', lms: 'lms' };
 
@@ -46,12 +44,6 @@ function StickerTabs({ state, navigateToTab, insets }: BottomTabBarProps) {
 
 export default function TabsLayout() {
   const { signedIn } = useAuth();
-  // shake the phone: every dragged sticker springs back home
-  useShake(() => {
-    if (Object.keys(getPrefs().pos).length === 0) return;
-    haptic.success();
-    setPrefs({ pos: {} });
-  });
   if (!signedIn) return <Redirect href="/login" />;
   return (
     <Tabs tabBar={(p) => <StickerTabs {...p} />} screenOptions={{ headerShown: false }}>

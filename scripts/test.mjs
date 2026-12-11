@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const OUT = mkdtempSync(join(tmpdir(), 'today-test-'));
-const PURE = ['src/api/text.ts', 'src/api/lmsStructure.ts', 'src/api/attendanceMath.ts', 'src/api/plan.ts', 'src/api/quips.ts'];
+const PURE = ['src/api/text.ts', 'src/api/lmsStructure.ts', 'src/api/attendanceMath.ts', 'src/api/plan.ts', 'src/api/quips.ts', 'src/api/calendar.ts'];
 
 // Compile only the pure modules (they import no native code). Call tsc directly
 // through node — no shell, so it works everywhere including CI.
@@ -37,6 +37,7 @@ const { buildFromState, buildSections, allModules, mapModule } = await load('lms
 const { budget, pct, foldMarks } = await load('attendanceMath.js');
 const { reminders, bunk } = await load('plan.js');
 const { pick, daysBetween, dayOff, dayDone, nothingDue, freeDay } = await load('quips.js');
+const { weeksFrom, monthGrid } = await load('calendar.js');
 
 // --- hand marks folded into attendance ---
 {
@@ -153,6 +154,18 @@ ok(Array.isArray(buildSections(contents)), 'buildSections fallback returns a lis
   ok(/3 days|in 3 days|3 whole/.test(dayOff('2026-12-06', { date: '2026-12-09', name: 'OS', time: '9' }).line), 'counts days till classes');
   ok(typeof dayOff('2026-12-08', null).line === 'string' && typeof nothingDue('2026-12-08') === 'string', 'fallback lines');
   ok(typeof dayDone('2026-12-08', null) === 'string', 'day done line');
+}
+
+// --- date picker ---
+{
+  const sun = new Date(2026, 11, 20, 19, 13); // Sunday 20 Dec, evening
+  ok(weeksFrom(sun, new Date(2026, 11, 14)) === 0, 'same week (Mon 14 from Sun 20)');
+  ok(weeksFrom(sun, new Date(2026, 11, 21)) === 1, 'next Monday is next week');
+  ok(weeksFrom(sun, new Date(2026, 10, 30)) === -2, 'two weeks back');
+  ok(weeksFrom(sun, new Date(2027, 0, 6)) === 3, 'across the new year');
+  const dec = monthGrid(2026, 11); // 1 Dec 2026 is a Tuesday
+  ok(dec[0] === null && dec[1].getDate() === 1 && dec.length === 32, 'December grid: one pad, 31 days');
+  ok(monthGrid(2027, 1).filter(Boolean).length === 28, 'February 2027 has 28 days');
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

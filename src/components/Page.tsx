@@ -3,6 +3,7 @@ import { RefreshControl, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { beQuiet, getFailures, subscribeFailures } from '../api/diag';
 import { useTheme } from '../theme';
+import { Press } from './Press';
 import { Hand, Paper, Tape } from './Sticker';
 import { Tile, TileText } from './Tile';
 import { Txt as Text } from './Txt';
@@ -15,6 +16,7 @@ import { Txt as Text } from './Txt';
  */
 export function Page({
   eyebrow,
+  onEyebrow,
   title,
   note,
   right,
@@ -23,6 +25,8 @@ export function Page({
   children,
 }: {
   eyebrow?: string;
+  /** Makes the eyebrow tape a button (with a ▾ hint). */
+  onEyebrow?: () => void;
   title: string;
   note?: string;
   right?: React.ReactNode;
@@ -46,9 +50,11 @@ export function Page({
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 16 }}>
           <View style={{ flex: 1 }}>
             {eyebrow ? (
-              <Tape style={{ alignSelf: 'flex-start', marginBottom: 4 }}>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: t.text }}>{eyebrow}</Text>
-              </Tape>
+              <Press onPress={onEyebrow} disabled={!onEyebrow} accessibilityRole={onEyebrow ? 'button' : undefined} accessibilityHint={onEyebrow ? 'Opens a calendar' : undefined} hitSlop={8} style={{ alignSelf: 'flex-start', marginBottom: 4 }}>
+                <Tape>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: t.text }}>{eyebrow}{onEyebrow ? '  ▾' : ''}</Text>
+                </Tape>
+              </Press>
             ) : null}
             <Text style={{ fontSize: 64, lineHeight: 62, fontWeight: '800', color: t.text, letterSpacing: -3.5, paddingTop: 6 }} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
               {title.toLowerCase()}
